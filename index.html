@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buy a bundle · BingwaTech</title>
+<style>
+  :root{--bg:#0b0f19;--card:#111827;--ink:#e7edf7;--mut:#93a4bd;--cyan:#22d3ee;--green:#22c55e;--line:#1f2b3d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  .wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+  .brand{display:flex;align-items:center;gap:10px;margin:6px 0 18px}
+  .dot{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#3b82f6,#8b5cf6)}
+  .brand b{font-size:16px}
+  .brand small{display:block;color:var(--mut);font-size:12px}
+  h1{font-size:22px;margin:0 0 4px;letter-spacing:-.3px}
+  p.sub{color:var(--mut);margin:0 0 16px;font-size:13.5px}
+  .grid{display:grid;gap:10px}
+  .bundle{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;cursor:pointer;transition:border-color .12s,transform .08s}
+  .bundle:active{transform:scale(.99)}
+  .bundle[aria-pressed="true"]{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset}
+  .bundle .nm{font-weight:700;font-size:14.5px}
+  .bundle .vl{color:var(--mut);font-size:12px}
+  .bundle .pr{font-weight:800;white-space:nowrap}
+  label{display:block;margin:18px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:800}
+  input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#0e1626;color:var(--ink);font-size:16px}
+  input:focus{outline:none;border-color:var(--cyan)}
+  .hint{font-size:12px;color:var(--mut);margin-top:6px}
+  .pay{width:100%;margin-top:18px;padding:15px;border:0;border-radius:14px;background:var(--green);color:#04140a;font-weight:900;font-size:16px;cursor:pointer}
+  .pay[disabled]{opacity:.6}
+  .note{margin-top:14px;font-size:12.5px;color:var(--mut);text-align:center}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:18px;display:none}
+  .card.show{display:block}
+  .ref{font:800 22px/1.2 ui-monospace,monospace;letter-spacing:.06em;color:var(--cyan);margin:6px 0 10px}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+  .row:last-child{border:0}
+  .err{color:#fca5a5;font-size:13px;margin-top:10px;display:none}
+  .err.show{display:block}
+  .ok{color:var(--green)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="dot"></div><div><b>BingwaTech</b><small id="shopName">Loading shop…</small></div></div>
+
+  <h1>Buy a bundle</h1>
+  <p class="sub">Pick a bundle, enter the Safaricom number, pay. The bundle goes straight to that number.</p>
+
+  <div class="grid" id="bundles"></div>
+
+  <label for="phone">Safaricom number receiving the bundle</label>
+  <input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="0712 345 678">
+  <div class="hint">Type 07.. or 01.., we add 254 for you.</div>
+
+  <button class="pay" id="pay" type="button" disabled>Choose a bundle</button>
+  <div class="err" id="err"></div>
+  <div class="note">Secure payment by M-Pesa. You get a reference to track the order.</div>
+
+  <div class="card" id="receipt">
+    <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:800">Order created</div>
+    <div class="ref" id="ref">—</div>
+    <div class="row"><span>Bundle</span><b id="rBundle">—</b></div>
+    <div class="row"><span>Number</span><b id="rPhone">—</b></div>
+    <div class="row"><span>Amount</span><b id="rAmount">—</b></div>
+    <div class="row"><span>Status</span><b id="rStatus">pending</b></div>
+    <div class="hint" id="rNote"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var FN = 'https://hwegjkkwlxapjduakvux.supabase.co/functions/v1/shop-order';
+  var ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh3ZWdqa2t3bHhhcGpkdWFrdnV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MDQ0ODQsImV4cCI6MjExMjA4MDQ4NH0.uU-pT-6l1IRpWs9SFOuLHtLXkw_R5lHijFAZ3RV7dFk";
+  var H = { apikey: ANON, authorization: 'Bearer ' + ANON };
+  var slug = new URLSearchParams(location.search).get('agent') || location.pathname.split('/').filter(Boolean).pop() || '';
+  var chosen = null, catalogue = [];
+
+  function el(id) { return document.getElementById(id); }
+  function money(n) { return 'KES ' + Number(n).toLocaleString(); }
+  function fail(msg) { var e = el('err'); e.textContent = msg; e.className = 'err show'; }
+  function clearErr() { el('err').className = 'err'; }
+
+  fetch(FN + '?agent=' + encodeURIComponent(slug), { headers: H })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d.error) throw new Error(d.error);
+      el('shopName').textContent = d.agent.name;
+      catalogue = d.bundles || [];
+      el('bundles').innerHTML = catalogue.map(function (b, i) {
+        return '<div class="bundle" role="button" tabindex="0" aria-pressed="false" data-i="' + i + '">' +
+          '<div><div class="nm">' + b.name + '</div><div class="vl">' + (b.validity || '') + '</div></div>' +
+          '<div class="pr">' + money(b.price_kes) + '</div></div>';
+      }).join('');
+      Array.prototype.forEach.call(document.querySelectorAll('.bundle'), function (node) {
+        function pick() {
+          Array.prototype.forEach.call(document.querySelectorAll('.bundle'), function (n) { n.setAttribute('aria-pressed', 'false'); });
+          node.setAttribute('aria-pressed', 'true');
+          chosen = catalogue[Number(node.dataset.i)];
+          el('pay').disabled = false;
+          el('pay').textContent = 'Pay ' + money(chosen.price_kes);
+          clearErr();
+        }
+        node.addEventListener('click', pick);
+        node.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      });
+    })
+    .catch(function (e) { el('shopName').textContent = 'Shop unavailable'; fail(e.message); });
+
+  el('pay').addEventListener('click', function () {
+    if (!chosen) return;
+    var btn = el('pay'); clearErr();
+    btn.disabled = true; btn.textContent = 'Sending…';
+    fetch(FN, {
+      method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H),
+      body: JSON.stringify({ agent: slug, bundle: chosen.id, phone: el('phone').value })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.error) throw new Error(d.error);
+      el('ref').textContent = d.order.ref;
+      el('rBundle').textContent = d.order.bundle;
+      el('rPhone').textContent = d.order.phone;
+      el('rAmount').textContent = money(d.order.amount_kes);
+      el('rStatus').textContent = d.order.status;
+      el('rNote').textContent = d.payment && d.payment.message ? d.payment.message
+        : (d.payment && d.payment.instructions ? d.payment.instructions : '');
+      el('receipt').className = 'card show';
+      el('receipt').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      btn.textContent = 'Done'; 
+    }).catch(function (e) {
+      fail(e.message); btn.disabled = false; btn.textContent = 'Pay ' + money(chosen.price_kes);
+    });
+  });
+})();
+</script>
+</body>
+</html>
